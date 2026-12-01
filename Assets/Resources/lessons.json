@@ -1,0 +1,437 @@
+{
+ "lessons": [
+  {
+   "lesson": 1,
+   "title": "Vị trí địa lí, đặc điểm tự nhiên châu Âu",
+   "scope": [
+    "Europe"
+   ],
+   "fill": "L0",
+   "objects": [],
+   "panels": [],
+   "lat": 52,
+   "lon": 15,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 2,
+   "title": "Đặc điểm dân cư, xã hội châu Âu",
+   "scope": [
+    "Europe"
+   ],
+   "fill": "L2",
+   "objects": [
+    "L3"
+   ],
+   "panels": [
+    "L5"
+   ],
+   "lat": 52,
+   "lon": 15,
+   "cityLevels": [
+    {
+     "level": 1,
+     "min": 10000000,
+     "color": "#2E9E4F",
+     "radius": 0.018,
+     "label": "Từ 10 triệu"
+    },
+    {
+     "level": 2,
+     "min": 5000000,
+     "color": "#E84393",
+     "radius": 0.013,
+     "label": "5 đến dưới 10 triệu"
+    },
+    {
+     "level": 3,
+     "min": 0,
+     "color": "#2D9CDB",
+     "radius": 0.009,
+     "label": "Dưới 5 triệu"
+    }
+   ],
+   "cityOverrides": [
+    {
+     "name": "Moscow",
+     "level": 1,
+     "iso3": "RUS"
+    },
+    {
+     "name": "Paris",
+     "level": 1,
+     "iso3": "FRA"
+    },
+    {
+     "name": "London",
+     "level": 2,
+     "iso3": "GBR"
+    },
+    {
+     "name": "Madrid",
+     "level": 2,
+     "iso3": "ESP"
+    },
+    {
+     "name": "Barcelona",
+     "level": 2,
+     "iso3": "ESP"
+    },
+    {
+     "name": "St. Petersburg",
+     "level": 2,
+     "iso3": "RUS"
+    }
+   ],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 4,
+   "title": "Liên minh châu Âu (EU)",
+   "scope": [
+    "Europe"
+   ],
+   "fill": "L4_EU",
+   "objects": [],
+   "panels": [],
+   "lat": 52,
+   "lon": 15,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 5,
+   "title": "Vị trí địa lí, đặc điểm tự nhiên châu Á",
+   "scope": [
+    "Asia"
+   ],
+   "fill": "L0",
+   "objects": [],
+   "panels": [],
+   "lat": 33,
+   "lon": 90,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 6,
+   "title": "Đặc điểm dân cư, xã hội châu Á",
+   "scope": [
+    "Asia"
+   ],
+   "fill": "L1",
+   "objects": [
+    "L3"
+   ],
+   "panels": [
+    "L5"
+   ],
+   "lat": 33,
+   "lon": 90,
+   "cityLevels": [
+    {
+     "level": 1,
+     "min": 20000000,
+     "color": "#E53935",
+     "radius": 0.02,
+     "label": "Từ 20 triệu"
+    },
+    {
+     "level": 2,
+     "min": 10000000,
+     "color": "#2E9E4F",
+     "radius": 0.015,
+     "label": "10 đến dưới 20 triệu"
+    },
+    {
+     "level": 3,
+     "min": 5000000,
+     "color": "#E84393",
+     "radius": 0.011,
+     "label": "5 đến dưới 10 triệu"
+    }
+   ],
+   "cityOverrides": [
+    {
+     "name": "Hanoi",
+     "level": 3,
+     "iso3": "VNM"
+    },
+    {
+     "name": "Ho Chi Minh City",
+     "level": 3,
+     "iso3": "VNM"
+    }
+   ],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 7,
+   "title": "Bản đồ chính trị châu Á, các khu vực của châu Á",
+   "scope": [
+    "Asia"
+   ],
+   "fill": "L4_ASIA",
+   "objects": [],
+   "panels": [],
+   "lat": 33,
+   "lon": 90,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 9,
+   "title": "Vị trí địa lí, đặc điểm tự nhiên châu Phi",
+   "scope": [
+    "Africa"
+   ],
+   "fill": "L0",
+   "objects": [],
+   "panels": [],
+   "lat": 2,
+   "lon": 20,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 10,
+   "title": "Đặc điểm dân cư, xã hội châu Phi",
+   "scope": [
+    "Africa"
+   ],
+   "fill": "",
+   "objects": [],
+   "panels": [
+    "L5"
+   ],
+   "lat": 2,
+   "lon": 20,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 13,
+   "title": "Vị trí địa lí, phạm vi châu Mỹ",
+   "scope": [
+    "NorthAmerica",
+    "LatinAmerica"
+   ],
+   "fill": "L0",
+   "objects": [],
+   "panels": [],
+   "lat": 10,
+   "lon": -85,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 15,
+   "title": "Đặc điểm dân cư, xã hội Bắc Mỹ",
+   "scope": [
+    "NorthAmerica"
+   ],
+   "fill": "L2",
+   "objects": [
+    "L3"
+   ],
+   "panels": [
+    "L5"
+   ],
+   "lat": 47,
+   "lon": -100,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 17,
+   "title": "Đặc điểm dân cư, xã hội Trung và Nam Mỹ",
+   "scope": [
+    "LatinAmerica"
+   ],
+   "fill": "L2",
+   "objects": [
+    "L3"
+   ],
+   "panels": [],
+   "lat": -8,
+   "lon": -68,
+   "cityLevels": [
+    {
+     "level": 1,
+     "min": 20000000,
+     "color": "#E53935",
+     "radius": 0.02,
+     "label": "Từ 20 triệu"
+    },
+    {
+     "level": 2,
+     "min": 10000000,
+     "color": "#2E9E4F",
+     "radius": 0.015,
+     "label": "10 đến dưới 20 triệu"
+    },
+    {
+     "level": 3,
+     "min": 5000000,
+     "color": "#E84393",
+     "radius": 0.011,
+     "label": "5 đến dưới 10 triệu"
+    },
+    {
+     "level": 4,
+     "min": 0,
+     "color": "#2D9CDB",
+     "radius": 0.008,
+     "label": "Dưới 5 triệu"
+    }
+   ],
+   "cityOverrides": [
+    {
+     "name": "Mexico City",
+     "level": 1,
+     "iso3": "MEX"
+    },
+    {
+     "name": "São Paulo",
+     "level": 1,
+     "iso3": "BRA"
+    },
+    {
+     "name": "Bogota",
+     "level": 2,
+     "iso3": "COL"
+    },
+    {
+     "name": "Lima",
+     "level": 2,
+     "iso3": "PER"
+    },
+    {
+     "name": "Rio de Janeiro",
+     "level": 2,
+     "iso3": "BRA"
+    },
+    {
+     "name": "Buenos Aires",
+     "level": 2,
+     "iso3": "ARG"
+    },
+    {
+     "name": "Guadalajara",
+     "level": 3,
+     "iso3": "MEX"
+    },
+    {
+     "name": "Santiago",
+     "level": 3,
+     "iso3": "CHL"
+    },
+    {
+     "name": "Belo Horizonte",
+     "level": 3,
+     "iso3": "BRA"
+    }
+   ],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 18,
+   "title": "Châu Đại Dương",
+   "scope": [
+    "Oceania"
+   ],
+   "fill": "L0",
+   "objects": [
+    "L3"
+   ],
+   "panels": [],
+   "lat": -22,
+   "lon": 145,
+   "cityLevels": [
+    {
+     "level": 1,
+     "min": 4000000,
+     "color": "#E53935",
+     "radius": 0.02,
+     "label": "Từ 4 triệu"
+    },
+    {
+     "level": 2,
+     "min": 2000000,
+     "color": "#2E9E4F",
+     "radius": 0.015,
+     "label": "2 đến dưới 4 triệu"
+    },
+    {
+     "level": 3,
+     "min": 1000000,
+     "color": "#E84393",
+     "radius": 0.011,
+     "label": "1 đến dưới 2 triệu"
+    },
+    {
+     "level": 4,
+     "min": 0,
+     "color": "#2D9CDB",
+     "radius": 0.008,
+     "label": "Dưới 1 triệu"
+    }
+   ],
+   "cityOverrides": [
+    {
+     "name": "Brisbane",
+     "level": 2,
+     "iso3": "AUS"
+    },
+    {
+     "name": "Perth",
+     "level": 2,
+     "iso3": "AUS"
+    },
+    {
+     "name": "Auckland",
+     "level": 0,
+     "iso3": "NZL"
+    }
+   ],
+   "cityMaxLevel": 0,
+   "quiz": []
+  },
+  {
+   "lesson": 19,
+   "title": "Châu Nam Cực",
+   "scope": [
+    "Antarctica"
+   ],
+   "fill": "L0",
+   "objects": [],
+   "panels": [],
+   "lat": -85,
+   "lon": 0,
+   "cityLevels": [],
+   "cityOverrides": [],
+   "cityMaxLevel": 0,
+   "quiz": []
+  }
+ ]
+}
