@@ -33,9 +33,9 @@ namespace ARGlobe
         readonly List<Entry> _entries = new List<Entry>();
         GameObject _root;
 
-        // tap hop (level, mau, label) duoc su dung it nhat mot lan, lay tu tap CityLevelSet cua tung vung
-        readonly List<LegendItem> _usedLegendItems = new List<LegendItem>();
-        readonly HashSet<int> _usedLevelKeys = new HashSet<int>();
+        // vung (region_sgk) -> (level -> muc chu giai) cua cac cham dang hien, sap theo level
+        readonly Dictionary<string, SortedDictionary<int, LegendItem>> _usedByRegion =
+            new Dictionary<string, SortedDictionary<int, LegendItem>>();
 
         public CitiesLayer(LayerDef def, GlobeView view, Material dotMaterial, GameObject labelPrefab, int labelMaxLevel)
         {
@@ -92,8 +92,7 @@ namespace ARGlobe
             }
 
             RebuildLegend(levels);
-            _usedLegendItems.Clear();
-            _usedLevelKeys.Clear();
+            _usedByRegion.Clear();
 
             var overrides = new Dictionary<string, int>();
             if (!useSgk)
@@ -159,13 +158,16 @@ namespace ARGlobe
                     if (label.GetComponent<Billboard>() == null) label.AddComponent<Billboard>();
                 }
 
-                // ghi nhap muc da su dung de ve chu giai (chi cac lop duoc su dung)
-                int key = level * 1000 + city.region_sgk.GetHashCode();
-                if (!_usedLevelKeys.Contains(key))
+                // ghi nhan muc da dung, TACH THEO VUNG (chu giai L3 chi hien muc cua 1 vung)
+                string regionKey = city.region_sgk ?? "";
+                SortedDictionary<int, LegendItem> used;
+                if (!_usedByRegion.TryGetValue(regionKey, out used))
                 {
-                    _usedLevelKeys.Add(key);
-                    _usedLegendItems.Add(new LegendItem(DataStore.ParseColor(lv.color), lv.label));
+                    used = new SortedDictionary<int, LegendItem>();
+                    _usedByRegion[regionKey] = used;
                 }
+                if (!used.ContainsKey(level))
+                    used[level] = new LegendItem(DataStore.ParseColor(lv.color), lv.label);
 
                 _entries.Add(new Entry { level = level, region = city.region_sgk, dot = dot, label = label });
                 shown++;
@@ -175,10 +177,20 @@ namespace ARGlobe
                 skippedMissingLevel > 0 ? ", bo " + skippedMissingLevel + " cham thieu muc" : "");
         }
 
-        /// <summary>Chu giai chi chua cac lop da duoc su dung boi it nhat mot cham hien tai.</summary>
+        /// <summary>Chu giai cua MOT vung: chi cac nhom co it nhat 1 cham dang hien, theo thu tu level.
+        /// Vung rong / khong co cham -> danh sach rong.</summary>
+        public List<LegendItem> GetLegendItems(string region)
+        {
+            var list = new List<LegendItem>();
+            SortedDictionary<int, LegendItem> used;
+            if (!string.IsNullOrEmpty(region) && _usedByRegion.TryGetValue(region, out used))
+                list.AddRange(used.Values);
+            return list;
+        }
+
+        /// <summary>Duong dan cu (khong theo vung): chu giai tu layers.json / bai hoc.</summary>
         public List<LegendItem> GetLegendItems()
         {
-            if (_usedLegendItems.Count > 0) return new List<LegendItem>(_usedLegendItems);
             return new List<LegendItem>(_legend);
         }
 
@@ -208,8 +220,7 @@ namespace ARGlobe
         public void Hide()
         {
             _entries.Clear();
-            _usedLegendItems.Clear();
-            _usedLevelKeys.Clear();
+            _usedByRegion.Clear();
             if (_root != null) UnityEngine.Object.Destroy(_root);
             _root = null;
         }

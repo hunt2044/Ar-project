@@ -10,6 +10,8 @@ namespace ARGlobe
     /// </summary>
     public class FillLayer : IGlobeLayer
     {
+        public const string NoDataLabel = "Chưa có dữ liệu";
+
         readonly LayerDef _def;
         readonly Color _noData;
         readonly Color _regionColor;
@@ -31,7 +33,7 @@ namespace ARGlobe
                     _binColors[i] = DataStore.ParseColor(def.bins[i].color);
                     _legend.Add(new LegendItem(_binColors[i], def.bins[i].label));
                 }
-                _legend.Add(new LegendItem(_noData, "Khong co du lieu"));
+                // "Chua co du lieu" KHONG nam san o day: LayerManager chi them khi HasNoDataInScope == true
             }
             else if (def.cats != null && def.cats.Length > 0)
             {
@@ -70,19 +72,34 @@ namespace ARGlobe
             return new List<LegendItem>(_legend);
         }
 
-        /// <summary>Co quoc gia nao trong pham vi hien bi bo thuoc loai nao (can hien "Khong co du lieu") khong.</summary>
+        /// <summary>Co quoc gia nao trong pham vi dang bi to mau "Chua co du lieu" khong (bins hoac category).</summary>
         public bool HasNoDataInScope(LayerContext ctx)
         {
-            if (_def.cats == null) return false;
+            if (_def.type != "bins" && _def.type != "category") return false;
             foreach (var c in DataStore.Countries)
             {
                 if (!ctx.InScope(c)) continue;
-                var rc = DataStore.Resolve(c);
+                if (IsNoData(DataStore.Resolve(c))) return true;
+            }
+            return false;
+        }
+
+        bool IsNoData(Country rc)
+        {
+            if (_def.type == "bins" && HasBins)
+            {
+                float v = Number(rc, _def.field);
+                if (v < 0f) return true;
+                for (int i = 0; i < _def.bins.Length; i++)
+                    if (v >= _def.bins[i].min) return false;
+                return true;
+            }
+            if (_def.type == "category" && HasCats)
+            {
                 string key = Text(rc, _def.field);
-                bool matched = false;
                 for (int i = 0; i < _def.cats.Length; i++)
-                    if (_def.cats[i].value == key) { matched = true; break; }
-                if (!matched) return true;
+                    if (_def.cats[i].value == key) return false;
+                return true;
             }
             return false;
         }

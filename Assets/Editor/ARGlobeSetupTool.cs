@@ -1,234 +1,192 @@
-using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using UnityEngine.Events;
+using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.Events;
 using UnityEditor.SceneManagement;
-using UnityEngine.SceneManagement;
-using Vuforia;
+using ARGlobe;
+// KHONG them "using Vuforia;" va "using System;" (gay mo ho Image / Object).
+// Vuforia.ImageTargetBehaviour viet day du (namespace Vuforia).
+// DefaultObserverEventHandler nam o namespace GLOBAL (assembly VuforiaScripts) -> viet KHONG co tien to "Vuforia.".
+using Image = UnityEngine.UI.Image;
+using Object = UnityEngine.Object;
 
 /// <summary>
-/// Menu "Tools/AR Globe/Setup Observation UI".
-/// Tao EventSystem + StandaloneInputModule, Canvas, dropdown/legend/hint,
-/// wires ObservationUI + RegionFacingTracker, va them persistent listener
-/// vao DefaultObserverEventHandler cua ImageTarget. Idempotent.
+/// Cong cu Editor (chi chay trong Unity Editor, khong vao ban build):
+///   Tools/AR Globe/Setup Observation UI : tao Canvas + EventSystem, gan ObservationUI (+ font Barlow/Plex Mono),
+///                                         RegionFacingTracker va listener tracking. UI do ObservationUI tu dung
+///                                         luc chay. Chay lai nhieu lan van an toan.
+///   Tools/AR Globe/Validate Data        : doc Assets/Resources/*.json va in so lieu kiem tra.
 /// </summary>
 public static class ARGlobeSetupTool
 {
+    const string CanvasName = "ObservationCanvas";
+    static readonly string[] ManagedNames = { "SafeArea", "Caption", "ViewDropdown", "LegendPanel", "HintPanel", "ARGlobeUI" };
+    const string FontRegularPath = "Assets/Fonts/Barlow-Regular.ttf";
+    const string FontSemiBoldPath = "Assets/Fonts/Barlow-SemiBold.ttf";
+    const string FontMonoPath = "Assets/Fonts/IBMPlexMono-Medium.ttf";
+
+
+    //====================================================================
+    // SETUP
+    //====================================================================
     [MenuItem("Tools/AR Globe/Setup Observation UI", priority = 20)]
     public static void Setup()
     {
         var scene = EditorSceneManager.GetActiveScene();
         var log = new List<string>();
 
-        // EventSystem + StandaloneInputModule (Unity 6 API)
-        if (Object.FindFirstObjectByType<EventSystem>() == null)
-        {
-            var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
-            Undo.RegisterCreatedObjectUndo(esGo, "Create EventSystem");
-            SceneManager.MoveGameObjectToScene(esGo, scene);
-            log.Add("Da tao EventSystem + StandaloneInputModule.");
-        }
-
-        var canvas = GetOrCreateCanvas(scene, log);
-
-        var managerGo = FindManager(scene);
+        // 0. Kiem tra truoc, chua tao gi
+        var managerGo = FindRoot(scene, "Manager");
         if (managerGo == null)
         {
-            Debug.LogWarning("[ARGlobeSetup] Khong tim thay GameObject 'Manager' trong scene.");
+            Debug.LogError("[ARGlobeSetup] Khong tim thay GameObject goc ten 'Manager' trong scene. Khong thay doi gi.");
             return;
         }
-
         var layerManager = managerGo.GetComponent<LayerManager>();
         if (layerManager == null)
         {
-            Debug.LogWarning("[ARGlobeSetup] 'Manager' khong co LayerManager.");
+            Debug.LogError("[ARGlobeSetup] 'Manager' khong co LayerManager. Khong thay doi gi.");
             return;
         }
 
-        // RegionFacingTracker (Part 8)
+        Undo.SetCurrentGroupName("AR Globe Setup Observation UI");
+        int undoGroup = Undo.GetCurrentGroup();
+        
+        // 1. EventSystem (Input Manager cu -> StandaloneInputModule)
+        if (Object.FindFirstObjectByType<EventSystem>() == null)
+        {
+            var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            SceneManager.MoveGameObjectToScene(esGo, scene);
+            Undo.RegisterCreatedObjectUndo(esGo, "Create EventSystem");
+            log.Add("Da tao EventSystem + StandaloneInputModule.");
+        }
+
+        // 2. Canvas
+        var canvasGo = GetOrCreateCanvas(scene, log);
+
+        // 3. Xoa UI cu do ban Setup truoc dung trong scene (UI moi do ObservationUI tu dung luc chay)
+        int removed = RemoveManagedChildren(canvasGo.transform);
+        if (removed > 0) log.Add("Da xoa " + removed + " doi tuong UI cu (UI moi duoc dung bang code luc chay).");
+
+        // 4. ObservationUI tren Canvas + font Barlow / IBM Plex Mono
+        var ui = canvasGo.GetComponent<ObservationUI>();
+        if (ui == null) ui = Undo.AddComponent<ObservationUI>(canvasGo);
+        Undo.RecordObject(ui, "Wire ObservationUI");
+        ui.layerManager = layerManager;
+        ui.fontRegular = AssetDatabase.LoadAssetAtPath<Font>(FontRegularPath);
+        ui.fontSemiBold = AssetDatabase.LoadAssetAtPath<Font>(FontSemiBoldPath);
+        ui.fontMono = AssetDatabase.LoadAssetAtPath<Font>(FontMonoPath);
+        if (ui.fontRegular == null || ui.fontSemiBold == null || ui.fontMono == null)
+            log.Add("CANH BAO: thieu font (" + FontRegularPath + ", " + FontSemiBoldPath + ", " + FontMonoPath + ") -> phan thieu dung font mac dinh Unity.");
+        else
+            log.Add("Da gan font Barlow Regular + SemiBold + IBM Plex Mono.");
+        EditorUtility.SetDirty(ui);
+
+        // 5. RegionFacingTracker tren Manager
         var tracker = managerGo.GetComponent<RegionFacingTracker>();
         if (tracker == null)
-            tracker = managerGo.AddComponent<RegionFacingTracker>();
-
-        // ObservationUI tren canvas
-        var ui = canvas.GetComponent<ObservationUI>();
-        if (ui == null) ui = canvas.gameObject.AddComponent<ObservationUI>();
-        ui.layerManager = layerManager;
-        ui.uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-        // caption "Lop thong tin"
-        var caption = CreateText(canvas.transform, "Caption", "Lớp thông tin", 34,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        caption.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, -450);
-        ui.caption = caption.GetComponent<RectTransform>();
-
-        // dropdown duoi giua (DefaultControls + built-in sprites)
-        var res = new DefaultControls.Resources
         {
-            standard = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd"),
-            background = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd"),
-            inputField = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/InputFieldBackground.psd"),
-            knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd"),
-            checkmark = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Checkmark.psd"),
-            dropdown = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/DropdownArrow.psd"),
-            mask = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UIMask.psd"),
-        };
-        var dropdownGo = DefaultControls.CreateDropdown(res);
-        dropdownGo.name = "ViewDropdown";
-        dropdownGo.transform.SetParent(canvas.transform, false);
-        var dd = dropdownGo.GetComponent<Dropdown>();
-        dd.GetComponent<Image>().raycastTarget = true;
-        var droprt = dropdownGo.GetComponent<RectTransform>();
-        droprt.anchorMin = new Vector2(0.5f, 0.5f);
-        droprt.anchorMax = new Vector2(0.5f, 0.5f);
-        droprt.pivot = new Vector2(0.5f, 0.5f);
-        droprt.anchoredPosition = new Vector2(0, -450);
-        droprt.sizeDelta = new Vector2(640, 96);
-        ui.viewDropdown = dd;
-
-        // legend panel duoi trai
-        var legendPanel = CreatePanel(canvas.transform, "LegendPanel",
-            new Vector2(0, 1), new Vector2(260, 300));
-        legendPanel.GetComponent<RectTransform>().anchoredPosition = new Vector2(40, -80);
-        ui.legendPanel = legendPanel.GetComponent<RectTransform>();
-        var legendTitle = CreateText(legendPanel.transform, "LegendTitle", "", 26,
-            new Vector2(0, 1), new Vector2(0, 1));
-        legendTitle.GetComponent<RectTransform>().anchoredPosition = new Vector2(12, -12);
-        ui.legendTitle = legendTitle.GetComponent<Text>();
-        var legendRows = new GameObject("LegendRows");
-        legendRows.transform.SetParent(legendPanel.transform, false);
-        var lrrt = legendRows.AddComponent<RectTransform>();
-        lrrt.anchorMin = Vector2.zero; lrrt.anchorMax = Vector2.one;
-        lrrt.offsetMin = new Vector2(10, 60); lrrt.offsetMax = new Vector2(-10, -30);
-        ui.legendRows = lrrt;
-        var legendNote = CreateText(legendPanel.transform, "LegendNote", "", 16,
-            new Vector2(0, 0), new Vector2(0, 0));
-        legendNote.GetComponent<RectTransform>().anchoredPosition = new Vector2(12, 10);
-        ui.legendNote = legendNote.GetComponent<Text>();
-        var legendSource = CreateText(legendPanel.transform, "LegendSource", "", 14,
-            new Vector2(0, 0), new Vector2(0, 0));
-        legendSource.GetComponent<RectTransform>().anchoredPosition = new Vector2(12, -10);
-        ui.legendSource = legendSource.GetComponent<Text>();
-
-        // ghep de theo doi tren giua
-        var hintPanel = CreatePanel(canvas.transform, "HintPanel",
-            new Vector2(0.5f, 1), new Vector2(500, 40));
-        hintPanel.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, -80);
-        hintPanel.GetComponent<Image>().color = new Color(1, 1, 1, 0.85f);
-        ui.hintPanel = hintPanel.GetComponent<RectTransform>();
-        var hintText = CreateText(hintPanel.transform, "HintText",
-            "Huong camera vao the danh dau", 20, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
-        ui.hintText = hintText.GetComponent<Text>();
-
-        // them persistent listener vao DefaultObserverEventHandler cua ImageTarget
-        var imageTarget = FindImageTarget(scene);
-        if (imageTarget != null)
-        {
-            var handler = imageTarget.GetComponent<DefaultObserverEventHandler>();
-            if (handler != null)
-            {
-                var smoother = Object.FindFirstObjectByType<ARTrackingSmoother>();
-
-                Undo.RecordObject(handler, "Wire AR Globe events");
-
-                if (!HasListener(handler.OnTargetFound, smoother, nameof(ARTrackingSmoother.ResetSmoothing)))
-                    UnityEventTools.AddPersistentListener(handler.OnTargetFound, new UnityAction(smoother.ResetSmoothing));
-                if (!HasListener(handler.OnTargetFound, ui, nameof(ObservationUI.OnTrackingFound)))
-                    UnityEventTools.AddPersistentListener(handler.OnTargetFound, new UnityAction(ui.OnTrackingFound));
-                if (!HasListener(handler.OnTargetLost, ui, nameof(ObservationUI.OnTrackingLost)))
-                    UnityEventTools.AddPersistentListener(handler.OnTargetLost, new UnityAction(ui.OnTrackingLost));
-
-                EditorUtility.SetDirty(handler);
-                log.Add("Da them listener OnTargetFound/OnTargetLost vao DefaultObserverEventHandler.");
-            }
-            else
-            {
-                log.Add("Khong tim thay DefaultObserverEventHandler tren ImageTarget.");
-            }
-        }
-        else
-        {
-            log.Add("Khong tim thay ImageTarget trong scene.");
+            tracker = Undo.AddComponent<RegionFacingTracker>(managerGo);
+            log.Add("Da them RegionFacingTracker vao Manager.");
         }
 
-        EditorUtility.SetDirty(canvas);
-        EditorUtility.SetDirty(ui);
-        EditorUtility.SetDirty(layerManager);
-        EditorUtility.SetDirty(tracker);
+        // 6. Listener tracking tren DefaultObserverEventHandler cua ImageTarget
+        WireTrackingEvents(ui, log);
+
+        EditorUtility.SetDirty(canvasGo);
         EditorUtility.SetDirty(managerGo);
-        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.MarkSceneDirty(scene);
+        Undo.CollapseUndoOperations(undoGroup);
 
         foreach (var s in log) Debug.Log("[ARGlobeSetup] " + s);
-        Debug.Log("[ARGlobeSetup] Setup xong. Luu scene de luu thay doi.");
+        Debug.Log("[ARGlobeSetup] Setup xong. Nhan Ctrl+S de luu scene.");
     }
 
-    //--------------------------------------------------------------------
-    // helpers
     //--------------------------------------------------------------------
     static GameObject GetOrCreateCanvas(Scene scene, List<string> log)
     {
-        foreach (var go in scene.GetRootGameObjects())
+        GameObject go = FindRoot(scene, CanvasName);
+        if (go == null)
         {
-            var c = go.GetComponent<Canvas>();
-            if (c != null) return go;
+            foreach (var root in scene.GetRootGameObjects())
+                if (root.GetComponent<Canvas>() != null && root.GetComponent<ObservationUI>() != null) { go = root; break; }
         }
-        var go = new GameObject("ObservationCanvas");
-        var c2 = go.AddComponent<Canvas>();
-        c2.renderMode = RenderMode.ScreenSpaceOverlay;
-        go.AddComponent<CanvasScaler>();
-        go.AddComponent<GraphicRaycaster>();
-        SceneManager.MoveGameObjectToScene(go, scene);
-        log.Add("Da tao ObservationCanvas.");
+        if (go == null)
+        {
+            go = new GameObject(CanvasName, typeof(RectTransform));
+            SceneManager.MoveGameObjectToScene(go, scene);
+            Undo.RegisterCreatedObjectUndo(go, "Create ObservationCanvas");
+            log.Add("Da tao " + CanvasName + ".");
+        }
+
+        var canvas = go.GetComponent<Canvas>();
+        if (canvas == null) canvas = Undo.AddComponent<Canvas>(go);
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 10;
+
+        var scaler = go.GetComponent<CanvasScaler>();
+        if (scaler == null) scaler = Undo.AddComponent<CanvasScaler>(go);
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 0.5f;
+
+        if (go.GetComponent<GraphicRaycaster>() == null) Undo.AddComponent<GraphicRaycaster>(go);
         return go;
     }
 
-    static GameObject FindManager(Scene scene)
+    static int RemoveManagedChildren(Transform canvas)
     {
-        foreach (var go in scene.GetRootGameObjects())
-            if (go.name == "Manager") return go;
-        return null;
+        var toRemove = new List<GameObject>();
+        foreach (Transform child in canvas)
+            foreach (var n in ManagedNames)
+                if (child.name == n) { toRemove.Add(child.gameObject); break; }
+        foreach (var go in toRemove) Undo.DestroyObjectImmediate(go);
+        return toRemove.Count;
     }
 
-    static GameObject FindImageTarget(Scene scene)
+    //====================================================================
+    // TRACKING EVENTS
+    //====================================================================
+    static void WireTrackingEvents(ObservationUI ui, List<string> log)
     {
-        foreach (var go in scene.GetRootGameObjects())
-            if (go.name == "ImageTarget") return go;
-        return null;
+        var target = Object.FindFirstObjectByType<Vuforia.ImageTargetBehaviour>();
+        if (target == null) { log.Add("CANH BAO: khong tim thay ImageTarget trong scene; chua gan listener tracking."); return; }
+
+        var handler = target.GetComponent<DefaultObserverEventHandler>();
+        if (handler == null) { log.Add("CANH BAO: ImageTarget khong co DefaultObserverEventHandler; chua gan listener tracking."); return; }
+
+        Undo.RecordObject(handler, "Wire AR Globe tracking events");
+        int added = 0;
+
+        var smoother = Object.FindFirstObjectByType<ARTrackingSmoother>();
+        if (smoother != null)
+        {
+            if (!HasListener(handler.OnTargetFound, smoother, "ResetSmoothing"))
+            { UnityEventTools.AddPersistentListener(handler.OnTargetFound, new UnityAction(smoother.ResetSmoothing)); added++; }
+        }
+        else
+        {
+            log.Add("CANH BAO: khong tim thay ARTrackingSmoother; bo qua listener ResetSmoothing.");
+        }
+
+        if (!HasListener(handler.OnTargetFound, ui, "OnTrackingFound"))
+        { UnityEventTools.AddPersistentListener(handler.OnTargetFound, new UnityAction(ui.OnTrackingFound)); added++; }
+        if (!HasListener(handler.OnTargetLost, ui, "OnTrackingLost"))
+        { UnityEventTools.AddPersistentListener(handler.OnTargetLost, new UnityAction(ui.OnTrackingLost)); added++; }
+
+        EditorUtility.SetDirty(handler);
+        log.Add(added > 0
+            ? "Da them " + added + " listener vao DefaultObserverEventHandler (" + target.name + ")."
+            : "Listener tracking da co san, khong them trung.");
     }
 
-    static GameObject CreateText(Transform parent, string name, string text, int size,
-        Vector2 pivot, Vector2 anchorMinMax)
-    {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        var rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = anchorMinMax; rt.anchorMax = anchorMinMax; rt.pivot = pivot;
-        var t = go.AddComponent<Text>();
-        t.text = text;
-        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        t.fontSize = size;
-        t.raycastTarget = false;
-        return go;
-    }
-
-    static GameObject CreatePanel(Transform parent, string name, Vector2 anchorMinMax, Vector2 size)
-    {
-        var go = new GameObject(name);
-        go.transform.SetParent(parent, false);
-        var rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = anchorMinMax; rt.anchorMax = anchorMinMax; rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = size;
-        var img = go.AddComponent<Image>();
-        img.color = new Color(1, 1, 1, 0.8f);
-        img.raycastTarget = true;
-        return go;
-    }
-
-    static bool HasListener(UnityEventBase e, UnityEngine.Object target, string method)
+    static bool HasListener(UnityEventBase e, Object target, string method)
     {
         if (e == null) return false;
         for (int i = 0; i < e.GetPersistentEventCount(); i++)
@@ -236,4 +194,102 @@ public static class ARGlobeSetupTool
                 return true;
         return false;
     }
+
+    //====================================================================
+    // VALIDATE DATA
+    //====================================================================
+    [MenuItem("Tools/AR Globe/Validate Data", priority = 21)]
+    public static void ValidateData()
+    {
+        try { DataStore.Load(); }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[ARGlobeValidate] Khong doc duoc du lieu: " + ex.Message);
+            return;
+        }
+
+        int countries = DataStore.Countries != null ? DataStore.Countries.Length : 0;
+        int cities = DataStore.Cities != null ? DataStore.Cities.Length : 0;
+        int sgkCities = 0, eu = 0, euYear = 0, asiaUnits = 0;
+        var asiaByRegion = new SortedDictionary<string, int>();
+        var sgkByRegion = new SortedDictionary<string, SortedDictionary<int, int>>();
+
+        if (DataStore.Countries != null)
+            foreach (var c in DataStore.Countries)
+            {
+                if (c.eu_member == 1) { eu++; if (c.eu_join_year > 0) euYear++; }
+                if (!string.IsNullOrEmpty(c.asia_region) && string.IsNullOrEmpty(c.display_as))
+                {
+                    asiaUnits++;
+                    int n; asiaByRegion.TryGetValue(c.asia_region, out n); asiaByRegion[c.asia_region] = n + 1;
+                }
+            }
+
+        if (DataStore.Cities != null)
+            foreach (var city in DataStore.Cities)
+            {
+                if (city.sgk != 1) continue;
+                sgkCities++;
+                string reg = city.region_sgk ?? "";
+                SortedDictionary<int, int> lv;
+                if (!sgkByRegion.TryGetValue(reg, out lv)) { lv = new SortedDictionary<int, int>(); sgkByRegion[reg] = lv; }
+                int n; lv.TryGetValue(city.sgk_level, out n); lv[city.sgk_level] = n + 1;
+            }
+
+        int regions = DataStore.Regions != null ? DataStore.Regions.Length : 0;
+        int parallels = DataStore.Parallels != null ? DataStore.Parallels.Length : 0;
+        int views = DataStore.Views != null ? DataStore.Views.Count : 0;
+        int levelSets = DataStore.CityLevelSets != null ? DataStore.CityLevelSets.Length : 0;
+
+        var sb = new StringBuilder();
+        int bad = 0;
+        sb.AppendLine("[ARGlobeValidate] Ket qua kiem tra du lieu:");
+        bad += Check(sb, "Countries", countries, 242);
+        bad += Check(sb, "Cities", cities, 507);
+        bad += Check(sb, "SGK cities (sgk=1)", sgkCities, 101);
+        bad += Check(sb, "EU members", eu, 27);
+        bad += Check(sb, "EU members co nam gia nhap", euYear, 27);
+        bad += Check(sb, "Asia units (asia_region, khong display_as)", asiaUnits, 49);
+        bad += Check(sb, "Regions", regions, 7);
+        bad += Check(sb, "Parallels", parallels, 5);
+        bad += Check(sb, "Observation views", views, 6);
+        bad += Check(sb, "cityLevelSets", levelSets, 5);
+        sb.AppendLine("  cityFilter = " + DataStore.CityFilter + (DataStore.CityFilter == "sgk" ? "  OK" : "  (mong doi: sgk)"));
+
+        sb.Append("  Asia theo khu vuc:");
+        foreach (var kv in asiaByRegion) sb.Append(" " + kv.Key + "=" + kv.Value + ";");
+        sb.AppendLine();
+        sb.AppendLine("  SGK cities theo vung/nhom:");
+        foreach (var kv in sgkByRegion)
+        {
+            sb.Append("    " + kv.Key + ":");
+            foreach (var lv in kv.Value) sb.Append(" L" + lv.Key + "=" + lv.Value);
+            sb.AppendLine();
+        }
+
+        if (bad == 0) Debug.Log(sb.Append("  => TAT CA OK").ToString());
+        else Debug.LogWarning(sb.Append("  => " + bad + " muc KHONG khop").ToString());
+    }
+
+    static int Check(StringBuilder sb, string label, int actual, int expected)
+    {
+        bool ok = actual == expected;
+        sb.AppendLine("  " + label + ": " + actual + (ok ? "  OK" : "  (mong doi " + expected + ")"));
+        return ok ? 0 : 1;
+    }
+
+    //====================================================================
+    // HELPERS
+    //====================================================================
+    static GameObject FindRoot(Scene scene, string name)
+    {
+        foreach (var go in scene.GetRootGameObjects())
+            if (go.name == name) return go;
+        return null;
+    }
+
+
+
+
+
 }

@@ -122,54 +122,57 @@ namespace ARGlobe
             if (LegendChanged != null) LegendChanged();
         }
 
-        /// <summary>Chu giai cho vung hien tai.</summary>
+        /// <summary>Mau vi tuyen dac biet tren chu giai (khop _ParallelColor cua M_Globe).</summary>
+        public Color parallelLegendColor = new Color(1f, 0.85f, 0.3f);   // = _ParallelColor cua M_Globe
+
+        /// <summary>Chu giai cua lop hien tai.
+        /// L3: chi cac nhom cua vung dang huong ve camera (LegendRegion).
+        /// bins / category: cac muc + "Chua co du lieu" neu trong pham vi co nuoc thieu du lieu.
+        /// region (L0): Chau luc + Vi tuyen dac biet.</summary>
         public LegendData GetLegend()
         {
             var view = CurrentView;
-            if (view == null) return new LegendData { title = "", items = new List<LegendItem>() };
+            if (view == null) return new LegendData { title = "", note = "", source = "", items = new List<LegendItem>() };
 
-            var data = new LegendData { title = view.label, note = "", source = "" };
+            var data = new LegendData { title = view.label, note = "", source = "", items = new List<LegendItem>() };
+            var fillLayer = GetLayer(_fillId) as FillLayer;
 
-            var fill = GetLayer(_fillId);
-            var fillLayer = fill as FillLayer;
-
-            // L3: tu CityLevelSet cua LegendRegion
+            // L3: theo CityLevelSet cua vung dang huong ve camera
             if (_fillId == "SCOPE_TINT")
             {
-                string setTitle = "", setSource = "", setNote = "";
-                var set = DataStore.FindCityLevelSet(_legendRegion);
-                if (set != null)
-                {
-                    setTitle = set.legendTitle;
-                    setSource = set.sourceRef;
-                    setNote = set.legendNote;
-                }
+                string region = _ctx.scope.Contains(_legendRegion) ? _legendRegion : "";
+                var set = DataStore.FindCityLevelSet(region);
                 var cityLayer = GetLayer("L3") as CitiesLayer;
-                var items = cityLayer != null ? cityLayer.GetLegendItems() : new List<LegendItem>();
-                if (items.Count == 0)
-                    items.Add(new LegendItem(DataStore.ParseColor("#C9B6DE"), "Khong co du lieu"));
-                data.title = string.IsNullOrEmpty(setTitle) ? view.label : setTitle;
-                data.source = setSource;
-                data.note = setNote;
-                data.items = items;
+                if (cityLayer != null) data.items = cityLayer.GetLegendItems(region);
+
+                if (set != null && data.items.Count > 0)
+                {
+                    if (!string.IsNullOrEmpty(set.legendTitle)) data.title = set.legendTitle;
+                    data.source = set.sourceRef ?? "";
+                    data.note = set.legendNote ?? "";
+                }
+                else
+                {
+                    data.items.Clear();
+                    data.note = "Xoay quả cầu tới châu Âu, châu Á, Bắc Mỹ, Trung và Nam Mỹ hoặc châu Đại Dương để xem chú giải.";
+                }
                 return data;
             }
-            // category: cac muc; them "Chua co du lieu" neu co quoc gia trong pham vi bo thuoc loai nao
-            if (fillLayer != null && fillLayer.HasCats)
+
+            // bins (L1, L2) va category (L4_EU, L4_ASIA)
+            if (fillLayer != null && (fillLayer.HasBins || fillLayer.HasCats))
             {
                 data.items = fillLayer.GetLegendItems();
                 if (fillLayer.HasNoDataInScope(_ctx))
-                    data.items.Add(new LegendItem(fillLayer.NoDataColor, "Khong co du lieu"));
+                    data.items.Add(new LegendItem(fillLayer.NoDataColor, FillLayer.NoDataLabel));
                 return data;
             }
 
-            // region (L0): mau chua luc + vi tuyen dac biet
-            data.items = new List<LegendItem>
-            {
-                new LegendItem(fillLayer != null ? fillLayer.RegionColor : DataStore.ParseColor("#2F9E8F"), "Chua luc"),
-                new LegendItem(DataStore.ParseColor(_fillId == "L0" ? "#FFD866" : "#2F9E8F"), "Vi tuyen dac biet")
-            };
-            data.source = DataStore.ParallelsRef;
+            // region (L0)
+            data.items.Add(new LegendItem(fillLayer != null ? fillLayer.RegionColor : DataStore.ParseColor("#2F9E8F"), "Châu lục"));
+            if (view.parallels)
+                data.items.Add(new LegendItem(parallelLegendColor, "Vĩ tuyến đặc biệt"));
+            data.source = DataStore.ParallelsRef ?? "";
             return data;
         }
 
@@ -259,9 +262,18 @@ namespace ARGlobe
         void Repaint()
         {
             view.ClearPalette();
-            var fill = GetLayer(_fillId);
-            if (fill == null) { Debug.LogWarning("Khong co layer to mau " + _fillId); }
-            else fill.Show(_ctx);
+            if (_fillId == "SCOPE_TINT")
+            {
+                // L3: to nhat cac nuoc trong pham vi (vung ho tro), ngoai pham vi giu nen xam
+                foreach (var c in DataStore.Countries)
+                    if (_ctx.InScope(c)) view.SetCountry(c.id, scopeTintColor);
+            }
+            else if (!string.IsNullOrEmpty(_fillId))
+            {
+                var fill = GetLayer(_fillId);
+                if (fill == null) Debug.LogWarning("Khong co layer to mau " + _fillId);
+                else fill.Show(_ctx);
+            }
             view.Apply();
 
             bool parallels = _fillId == "L0" && CurrentView != null && CurrentView.parallels;

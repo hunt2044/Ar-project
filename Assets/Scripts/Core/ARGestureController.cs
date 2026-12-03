@@ -7,10 +7,19 @@ namespace ARGlobe
     /// Globe touch / mouse interaction on the globe GameObject.
     /// Old Input Manager API only (UnityEngine.Input). Distinguishes tap vs drag;
     /// touches that begin over UI are ignored for their whole lifetime.
+    ///
+    /// Xoay theo CAMERA (khong theo truc the gioi Vector3.up/right):
+    ///  - Turntable (mac dinh): keo ngang = quay quanh truc Bac-Nam cua qua cau;
+    ///    keo doc = nghieng quanh truc ngang cua man hinh (camera.right), gioi han maxTiltDeg.
+    ///    Khong bao gio sinh xoay quanh truc vuong goc man hinh -> cuc Bac khong bi lech nghieng.
+    ///  - Trackball: keo ngang quanh camera.up, keo doc quanh camera.right (tu do hon, co the lech dan).
     /// </summary>
     public class ARGestureController : MonoBehaviour
     {
+        public enum RotationMode { Turntable, Trackball }
+
         [Header("Tốc độ tương tác")]
+        [Tooltip("Do quay cho moi pixel keo.")]
         public float rotationSpeed = 0.5f;
         public float zoomSpeed = 0.005f;
         [Tooltip("Code default; the Globe Inspector may override.")]
@@ -18,8 +27,17 @@ namespace ARGlobe
         [Tooltip("Code default; the Globe Inspector may override.")]
         public float maxScale = 2f;
 
+        [Header("Kiểu xoay")]
+        public RotationMode rotationMode = RotationMode.Turntable;
+        [Tooltip("Turntable: goc nghieng toi da cua truc Bac-Nam so voi chieu dung man hinh (do). 90 = xem thang cuc.")]
+        [Range(10f, 90f)] public float maxTiltDeg = 90f;
+        [Tooltip("Camera dung lam he quy chieu xoay. Trong = Camera.main (ARCamera).")]
+        public Camera viewCamera;
+
         [Header("Tap vs drag")]
-        [Tooltip("Toa do duoc tinh la cham neu di chuyen it hon ngưỡng nay (pixel).")]
+        [Tooltip("Nguong di chuyen de tinh la KEO, theo milimet tren man hinh (doc lap mat do diem anh).")]
+        public float tapSlopMm = 3f;
+        [Tooltip("Nguong du phong (pixel) khi thiet bi khong bao Screen.dpi.")]
         public float tapMaxMovePx = 20f;
         [Tooltip("Toa do duoc tinh la cham neu giu ngan hon giay nay.")]
         public float tapMaxDuration = 0.35f;
@@ -37,14 +55,24 @@ namespace ARGlobe
         int _fingerId = -1;
         Vector2 _startPos;
         Vector2 _lastPos;
-        float _startTime;
-        bool _movedEnough;    // da vuot qua tapMaxMovePx
-        bool _everMoved;      // da di chuyen gi duoc (de phan biet cham vs keo)
+        float _startTime = -1f;
+        bool _movedEnough;    // da vuot qua nguong keo
         bool _blockedUI;      // bat dau tren UI -> bo qua toan bo dau chuot nay
 
         //----- vuot 2 ngon ---------------------------------------------------
         float _prevPinchDist;
         bool _pinching;
+
+        /// <summary>Nguong keo hien tai (pixel).</summary>
+        public float TapSlopPx
+        {
+            get
+            {
+                float dpi = Screen.dpi;
+                if (dpi > 1f && tapSlopMm > 0f) return Mathf.Max(8f, dpi / 25.4f * tapSlopMm);
+                return tapMaxMovePx;
+            }
+        }
 
         void Update()
         {
@@ -72,13 +100,7 @@ namespace ARGlobe
                 {
                     EndPinch();
                     _blockedUI = IsPointerOverUI(t.fingerId);
-                    if (_blockedUI)
-                    {
-                        _fingerId = -1;
-                        IsInteracting = false;
-                        return;
-                    }
-                    if (requireStartOnGlobe && !IsPointerOverGlobe(t.position))
+                    if (_blockedUI || (requireStartOnGlobe && !IsPointerOverGlobe(t.position)))
                     {
                         _fingerId = -1;
                         IsInteracting = false;
@@ -90,35 +112,27 @@ namespace ARGlobe
                     _lastPos = t.position;
                     _startTime = Time.unscaledTime;
                     _movedEnough = false;
-                    _everMoved = false;
                     IsInteracting = false;
                 }
                 else if (_fingerId == t.fingerId)
                 {
                     if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary)
                     {
-                        var delta = t.position - _lastPos;
+                        Vector2 delta = t.position - _lastPos;
                         _lastPos = t.position;
-                        _everMoved = true;
 
-                        if (!IsPointerOverUI(t.fingerId) && !_blockedUI)
+                        if (!_movedEnough && (t.position - _startPos).magnitude >= TapSlopPx)
+                            _movedEnough = true;
+
+                        if (_movedEnough && delta.sqrMagnitude > 0f)
                         {
-                            if (!_movedEnough && (t.position - _startPos).magnitude >= tapMaxMovePx)
-                                _movedEnough = true;
-
-                            if (_movedEnough)
-                            {
-                                IsInteracting = true;
-                                float rotX = delta.x * rotationSpeed;
-                                float rotY = delta.y * rotationSpeed;
-                                transform.Rotate(Vector3.up, -rotX, Space.World);
-                                transform.Rotate(Vector3.right, rotY, Space.World);
-                            }
+                            IsInteracting = true;
+                            ApplyRotation(delta.x * rotationSpeed, delta.y * rotationSpeed);
                         }
                     }
                     else if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
                     {
-                        TryFireTap(t);
+                        if (t.phase == TouchPhase.Ended) TryFireTap(t.position);
                         _fingerId = -1;
                         IsInteracting = false;
                     }
@@ -126,8 +140,7 @@ namespace ARGlobe
             }
             else if (Input.touchCount == 2)
             {
-                // mot chuyen dong co 2 ngon bao gio khong duoc xem la cham
-                EndTapCandidate();
+                // chuyen dong 2 ngon khong bao gio la cham
                 _fingerId = -1;
                 IsInteracting = false;
 
@@ -140,17 +153,17 @@ namespace ARGlobe
 
                 if (began)
                 {
+                    // pinch bat dau tren UI thi bo qua
+                    bool overUI = IsPointerOverUI(t0.fingerId) || IsPointerOverUI(t1.fingerId);
                     _prevPinchDist = (t0.position - t1.position).magnitude;
-                    _pinching = true;
+                    _pinching = !overUI;
                 }
                 else if (_pinching && moved)
                 {
                     float dist = (t0.position - t1.position).magnitude;
                     float diff = dist - _prevPinchDist;
                     _prevPinchDist = dist;
-                    Vector3 scale = transform.localScale + Vector3.one * diff * zoomSpeed;
-                    float s = Mathf.Clamp(scale.x, minScale, maxScale);
-                    transform.localScale = new Vector3(s, s, s);
+                    ApplyZoom(diff * zoomSpeed);
                     IsInteracting = true;
                 }
 
@@ -158,24 +171,18 @@ namespace ARGlobe
             }
             else
             {
-                EndTapCandidate();
                 EndPinch();
                 _fingerId = -1;
                 IsInteracting = false;
             }
         }
 
-        void TryFireTap(Touch t)
+        void TryFireTap(Vector2 pos)
         {
             float duration = Time.unscaledTime - _startTime;
-            bool isTap = !_movedEnough &&
-                         duration < tapMaxDuration &&
-                         !(_everMoved && _movedEnough);
-            if (isTap && Tapped != null)
-                Tapped(t.position);
+            if (!_movedEnough && duration < tapMaxDuration && Tapped != null)
+                Tapped(pos);
         }
-
-        void EndTapCandidate() { _fingerId = -1; }
 
         //====================================================================
         // editor mouse
@@ -183,64 +190,95 @@ namespace ARGlobe
 #if UNITY_EDITOR
         void UpdateMouse()
         {
-            bool down = Input.GetMouseButtonDown(0);
-            bool hold = Input.GetMouseButton(0);
-            bool up = Input.GetMouseButtonUp(0);
             Vector2 pos = Input.mousePosition;
 
-            if (down)
+            if (Input.GetMouseButtonDown(0))
             {
                 EndPinch();
                 _blockedUI = IsPointerOverUI(-1);
-                if (_blockedUI) return;
-                if (requireStartOnGlobe && !IsPointerOverGlobe(pos)) return;
-
-                _startPos = pos;
-                _lastPos = pos;
-                _startTime = Time.unscaledTime;
-                _movedEnough = false;
-                _everMoved = false;
-                IsInteracting = false;
-            }
-
-            if (hold && _startTime >= 0f && !_blockedUI)
-            {
-                float rotX = Input.GetAxis("Mouse X") * rotationSpeed * 5f;
-                float rotY = Input.GetAxis("Mouse Y") * rotationSpeed * 5f;
-                if (Mathf.Abs(rotX) > 0.0001f || Mathf.Abs(rotY) > 0.0001f)
+                if (_blockedUI || (requireStartOnGlobe && !IsPointerOverGlobe(pos)))
                 {
-                    if (!_movedEnough && (pos - _startPos).magnitude >= tapMaxMovePx)
-                        _movedEnough = true;
-                    _everMoved = true;
-                    if (_movedEnough)
-                    {
-                        IsInteracting = true;
-                        transform.Rotate(Vector3.up, -rotX, Space.World);
-                        transform.Rotate(Vector3.right, rotY, Space.World);
-                    }
+                    _startTime = -1f;
+                }
+                else
+                {
+                    _startPos = pos;
+                    _lastPos = pos;
+                    _startTime = Time.unscaledTime;
+                    _movedEnough = false;
+                    IsInteracting = false;
                 }
             }
 
-            if (up && _startTime >= 0f && !_blockedUI)
+            if (Input.GetMouseButton(0) && _startTime >= 0f)
             {
-                float duration = Time.unscaledTime - _startTime;
-                bool isTap = !_movedEnough && duration < tapMaxDuration && !(_everMoved && _movedEnough);
-                if (isTap && Tapped != null)
-                    Tapped(pos);
+                Vector2 delta = pos - _lastPos;
+                _lastPos = pos;
+                if (!_movedEnough && (pos - _startPos).magnitude >= TapSlopPx)
+                    _movedEnough = true;
+                if (_movedEnough && delta.sqrMagnitude > 0f)
+                {
+                    IsInteracting = true;
+                    ApplyRotation(delta.x * rotationSpeed, delta.y * rotationSpeed);
+                }
+            }
+
+            if (Input.GetMouseButtonUp(0) && _startTime >= 0f)
+            {
+                TryFireTap(pos);
                 _startTime = -1f;
                 IsInteracting = false;
             }
 
             float scroll = Input.GetAxis("Mouse ScrollWheel");
-            if (scroll != 0f)
-            {
-                Vector3 scale = transform.localScale + Vector3.one * scroll * 0.1f;
-                float s = Mathf.Clamp(scale.x, minScale, maxScale);
-                transform.localScale = new Vector3(s, s, s);
-                IsInteracting = true;
-            }
+            if (scroll != 0f && !IsPointerOverUI(-1))
+                ApplyZoom(scroll * 0.1f);
         }
 #endif
+
+        //====================================================================
+        // xoay / zoom
+        //====================================================================
+        /// <param name="yawDeg">keo ngang (duong = keo sang phai)</param>
+        /// <param name="pitchDeg">keo doc (duong = keo len)</param>
+        void ApplyRotation(float yawDeg, float pitchDeg)
+        {
+            var cam = viewCamera != null ? viewCamera : Camera.main;
+            if (cam == null) return;
+            Vector3 camUp = cam.transform.up;
+            Vector3 camRight = cam.transform.right;
+
+            if (rotationMode == RotationMode.Trackball)
+            {
+                transform.Rotate(camUp, -yawDeg, Space.World);
+                transform.Rotate(camRight, pitchDeg, Space.World);
+                return;
+            }
+
+            // --- Turntable ---
+            // 1) keo ngang: quay quanh truc Bac-Nam cua chinh qua cau (local up cua Unity Sphere = cuc Bac)
+            Vector3 pole = transform.up;
+            float sign = Vector3.Dot(pole, camUp) >= 0f ? 1f : -1f;
+            transform.Rotate(pole, -yawDeg * sign, Space.World);
+
+            // 2) keo doc: nghieng quanh truc ngang man hinh, gioi han goc nghieng
+            Vector3 poleOnPlane = Vector3.ProjectOnPlane(transform.up, camRight);
+            if (poleOnPlane.sqrMagnitude > 1e-6f)
+            {
+                float tilt = Vector3.SignedAngle(camUp, poleOnPlane, camRight);
+                float target = Mathf.Clamp(tilt + pitchDeg, -maxTiltDeg, maxTiltDeg);
+                pitchDeg = target - tilt;
+            }
+            if (Mathf.Abs(pitchDeg) > 1e-4f)
+                transform.Rotate(camRight, pitchDeg, Space.World);
+        }
+
+        void ApplyZoom(float amount)
+        {
+            float s = Mathf.Clamp(transform.localScale.x + amount, minScale, maxScale);
+            transform.localScale = new Vector3(s, s, s);
+            IsInteracting = true;
+        }
 
         //====================================================================
         // helpers
@@ -254,7 +292,7 @@ namespace ARGlobe
 
         bool IsPointerOverGlobe(Vector2 screenPos)
         {
-            var cam = Camera.main;
+            var cam = viewCamera != null ? viewCamera : Camera.main;
             if (cam == null) return false;
             Ray ray = cam.ScreenPointToRay(screenPos);
             RaycastHit hit;

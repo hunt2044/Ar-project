@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,65 +5,77 @@ namespace ARGlobe
 {
     /// <summary>
     /// Chay tren Manager. Moi 0.2 giay (unscaled), neu view hien tai la L3:
-    /// lay toa do lat/lon cua tung vung trong scope tu regions.json,
-    /// chuyen sang huong co cau qua GlobeView.LatLonToLocal + TransformDirection,
-    /// chon vung co tich vo lon nhat voi huong glob-trung tam -> camera.
-    /// Neu > 0.25 va khac vung hien tai, goi LayerManager.SetLegendRegion.
-    /// Bo qua khi tracking bi mat. Khong quay hoac chuyen dich gi ca.
+    /// lay lat/lon cua tung vung trong scope tu regions.json, doi sang huong LOCAL cua qua cau
+    /// (GlobeView.LatLonToLocal, cache 1 lan), roi moi lan cap nhat moi doi sang huong the gioi
+    /// bang transform hien tai cua qua cau (vi qua cau xoay khi keo).
+    /// Chon vung co tich vo huong lon nhat voi huong tam qua cau -> camera.
+    /// Neu > minFacing va khac vung hien tai, goi LayerManager.SetLegendRegion.
+    /// Bo qua khi mat tracking. Khong quay hoac di chuyen gi ca.
     /// </summary>
     [RequireComponent(typeof(LayerManager))]
     public class RegionFacingTracker : MonoBehaviour
     {
         [Tooltip("Khoang cach cap nhat (giay).")]
         public float interval = 0.2f;
+        [Tooltip("Tich vo huong toi thieu de coi la dang huong ve camera.")]
+        [Range(0f, 1f)] public float minFacing = 0.25f;
 
         LayerManager _layerManager;
         GlobeView _globeView;
         Camera _cam;
-        Dictionary<string, Vector3> _regionDirs = new Dictionary<string, Vector3>();
+        Vuforia.ObserverBehaviour _target;
+        readonly Dictionary<string, Vector3> _localDirs = new Dictionary<string, Vector3>();
         string _currentRegion;
+        string _lastViewId;
         float _timer;
 
         void Awake()
         {
             _layerManager = GetComponent<LayerManager>();
-            _globeView = FindObjectOfType<GlobeView>();
-            _cam = Camera.main;
         }
 
         void Update()
         {
+            if (_layerManager == null) return;
+
+            var view = _layerManager.CurrentView;
+            string viewId = view != null ? view.id : "";
+            if (viewId != _lastViewId)
+            {
+                _lastViewId = viewId;
+                _currentRegion = null;   // LayerManager co the da dat lai vung khi doi lop
+                _timer = interval;       // cap nhat ngay khi vao L3
+            }
+            if (viewId != "L3") return;
+
             _timer += Time.unscaledDeltaTime;
             if (_timer < interval) return;
             _timer = 0f;
 
-            if (_layerManager == null || _globeView == null || _cam == null) return;
+            if (!ResolveRefs()) return;
+            if (!IsTracked()) return;
 
-            var view = _layerManager.CurrentView;
-            if (view == null || view.id != "L3") return;
+            Transform globe = _globeView.globe != null ? _globeView.globe.transform : _globeView.transform;
+            Vector3 toCamera = _cam.transform.position - globe.position;
+            if (toCamera.sqrMagnitude < 1e-10f) return;
+            toCamera.Normalize();
 
-            // bo qua neu tracking bi mat (khong co ImageTarget hoat dong)
-            if (!IsTrackingFound()) return;
-
-            var globeCenter = _globeView.transform.position;
-            var toCamera = (_cam.transform.position - globeCenter).normalized;
-
-            string bestRegion = "";
-            float bestDot = 0.25f; // ng thap nhat de chap nhan
+            string bestRegion = null;
+            float bestDot = minFacing;
 
             foreach (var regionId in _layerManager.LegendRegionScope())
             {
-                Vector3 dir;
-                if (!_regionDirs.TryGetValue(regionId, out dir))
+                Vector3 local;
+                if (!_localDirs.TryGetValue(regionId, out local))
                 {
                     var region = FindRegion(regionId);
                     if (region == null) continue;
-                    var local = _globeView.LatLonToLocal(region.lat, region.lon);
-                    dir = _globeView.transform.TransformDirection(local).normalized;
-                    _regionDirs[regionId] = dir;
+                    local = _globeView.LatLonToLocal(region.lat, region.lon).normalized;
+                    _localDirs[regionId] = local;
                 }
 
-                float d = Vector3.Dot(dir, toCamera);
+                Vector3 worldDir = globe.TransformDirection(local).normalized;   // tinh lai moi lan
+                float d = Vector3.Dot(worldDir, toCamera);
                 if (d > bestDot)
                 {
                     bestDot = d;
@@ -79,13 +90,23 @@ namespace ARGlobe
             }
         }
 
-        bool IsTrackingFound()
+        bool ResolveRefs()
         {
-            var it = FindObjectOfType<Vuforia.ImageTargetBehaviour>();
-            return it != null; // khong co ImageTarget hoat dong -> coi nhu tracking mat
+            if (_globeView == null) _globeView = _layerManager.view != null ? _layerManager.view : FindFirstObjectByType<GlobeView>();
+            if (_cam == null) _cam = Camera.main;
+            if (_target == null) _target = FindFirstObjectByType<Vuforia.ImageTargetBehaviour>();
+            return _globeView != null && _cam != null;
         }
 
-        Region FindRegion(string id)
+        /// <summary>TRACKED hoac EXTENDED_TRACKED. Khong co ImageTarget (test trong Editor) -> coi nhu dang tracking.</summary>
+        bool IsTracked()
+        {
+            if (_target == null) return true;
+            var s = _target.TargetStatus.Status;
+            return s == Vuforia.Status.TRACKED || s == Vuforia.Status.EXTENDED_TRACKED;
+        }
+
+        static Region FindRegion(string id)
         {
             if (DataStore.Regions == null) return null;
             foreach (var r in DataStore.Regions)
