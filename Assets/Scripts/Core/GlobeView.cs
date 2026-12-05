@@ -3,20 +3,6 @@ using UnityEngine;
 
 namespace ARGlobe
 {
-    // Kept for compatibility. GlobeView.LatLonToLocal below uses the actual mesh UVs.
-    public static class GeoUtils
-    {
-        public static Vector3 LatLonToPosition(float latDeg, float lonDeg,
-            float radius, float lonOffsetDeg = 0f)
-        {
-            float lat = latDeg * Mathf.Deg2Rad;
-            float lon = (lonDeg + lonOffsetDeg) * Mathf.Deg2Rad;
-            return new Vector3(
-                radius * Mathf.Cos(lat) * Mathf.Sin(lon),
-                radius * Mathf.Sin(lat),
-                -radius * Mathf.Cos(lat) * Mathf.Cos(lon));
-        }
-    }
 
     public class GlobeView : MonoBehaviour
     {

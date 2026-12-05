@@ -30,7 +30,7 @@ Scene in Build Settings: `EditorBuildSettings.asset` → only scene: `Assets/Sce
 | `Assets/Scripts/Core/ARInteractivity.cs` | `ARGestureController` | (none) | Yes |
 | `Assets/Scripts/Core/Billboard.cs` | `Billboard` | `ARGlobe` | Yes |
 | `Assets/Scripts/Core/CityRef.cs` | `CityRef` | `ARGlobe` | Yes |
-| `Assets/Scripts/Data/GlobeData.cs` | `DataStore` + serializable DTOs (`Country`, `City`, `Lesson`, `Region`, `Stat`, `Bin`, `Cat`, `CityLevel`, `CityOverride`, `LayerDef`, `QuizItem`) | `ARGlobe` | No (static) |
+| `Assets/Scripts/Data/DataStore.cs` | `DataStore` + serializable DTOs (`Country`, `City`, `Lesson`, `Region`, `Stat`, `Bin`, `Cat`, `CityLevel`, `CityOverride`, `LayerDef`, `QuizItem`) | `ARGlobe` | No (static) |
 | `Assets/Scripts/Layers/IGlobeLayer.cs` | `LegendItem` (struct), `LayerContext`, `IGlobeLayer` | `ARGlobe` | No |
 | `Assets/Scripts/Layers/FillLayer.cs` | `FillLayer` | `ARGlobe` | No (implements `IGlobeLayer`) |
 | `Assets/Scripts/Layers/CitiesLayer.cs` | `CitiesLayer` | `ARGlobe` | No (implements `IGlobeLayer`) |
@@ -97,7 +97,7 @@ Scene in Build Settings: `EditorBuildSettings.asset` → only scene: `Assets/Sce
 **IGlobeLayer / LayerContext**
 - `LayerContext.InScope(Country c)`: true if `scope.Contains(c.region_sgk)`, or `c.also_regions` contains any scoped region (RUS → Europe+Asia).
 
-**GlobeData / DataStore** (static, no MonoBehaviour)
+**DataStore** (static, no MonoBehaviour)
 - `Load()` reads all 6 JSONs from `Assets/Resources/` via `Resources.Load<TextAsset>`.
 - Public static: `Countries`, `Cities`, `Lessons`, `Regions`, `Stats`, `LayerDefs`, `CountryById`, `CountryByIso`; `FindLesson(int)`, `FindLayer(string)`, `ParseColor(string)`.
 - Missing JSON values are `-1` (per comment).
